@@ -119,7 +119,21 @@
 #if defined(BL602)
 #define LWIP_HEAP_SIZE (14 * 1024)
 #else
+#if defined(CONFIG_MUSE_HOME_LINK)
+/* Keep network/DMA storage internal and bound TCP occupancy instead of
+ * moving Wi-Fi pbufs into PSRAM. NAPT forwards the tunnel to the LAN. */
+#define LWIP_HEAP_SIZE (32 * 1024)
+#undef TCP_SND_BUF
+#define TCP_SND_BUF (8 * TCP_MSS)
+#undef TCP_WND
+#define TCP_WND (8 * TCP_MSS)
+#define IP_FORWARD 1
+#define IP_NAPT 1
+#define IP_NAPT_MAX 32
+#define IP_PORTMAP_MAX 1
+#else
 #define LWIP_HEAP_SIZE (64 * 1024)
+#endif
 #endif
 
 #ifdef LWIP_HEAP_SIZE
@@ -132,7 +146,12 @@
 #endif
 #endif
 
+#if defined(CONFIG_MUSE_HOME_LINK)
+#undef LWIP_HOOK_FILENAME
+#define LWIP_HOOK_FILENAME        "muse_lwip_hooks.h"
+#else
 #define LWIP_HOOK_FILENAME        "lwiphooks.h"
+#endif
 
 #define LWIP_RAW                  1
 #define LWIP_MULTICAST_TX_OPTIONS 1
@@ -145,7 +164,11 @@
 
 #define LWIP_DHCP                 1
 #define LWIP_DNS                  1
+#if defined(CONFIG_MUSE_HOME_LINK)
+#define LWIP_IGMP                 1
+#else
 #define LWIP_IGMP                 0
+#endif
 #define LWIP_SO_RCVTIMEO          1
 #define LWIP_SO_SNDTIMEO          1
 #define SO_REUSE                  1

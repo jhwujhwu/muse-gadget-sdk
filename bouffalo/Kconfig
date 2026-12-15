@@ -36,6 +36,16 @@ config WAVE_PLAYER_CAPTURE_TASK_PRIORITY
     range 1 31
     default 2
 
+config MUSE_HOME_LINK
+    bool "Muse Home Link IPv4 tunnel and LAN discovery"
+    depends on PSRAM
+    default n
+    help
+      Opens the authenticated /api/gadget/tunnel stream after registration, routes
+      Muse's LAN traffic through an lwIP NAPT interface (10.42.0.1/24) and adds
+      the device.discover command. Requires the Muse SDK's esp32/main/net_discovery.c.
+
+
 config MUSE_PAIRING_BUTTON_ENABLED
     bool "Enable physical pairing confirmation input"
     default n if CHIP = "bl616cl"

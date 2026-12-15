@@ -2,7 +2,7 @@
 """Fetch a pinned official Muse Noise core snapshot, with Git blob verification.
 
 This is a source snapshot, not a complete SDK checkout. The firmware needs
-esp32/components/noise_core.
+esp32/components/noise_core, plus esp32/main/net_discovery.c for Home Link.
 The destination should be outside Git tracking.
 """
 import argparse
@@ -15,6 +15,8 @@ import urllib.request
 
 REPOSITORY = 'meta/muse-gadget-sdk'
 PREFIX = 'esp32/components/noise_core/'
+# Home Link reuses the upstream LAN discovery implementation unmodified.
+EXTRA_FILES = ('esp32/main/net_discovery.c',)
 
 
 def download(url):
@@ -34,7 +36,7 @@ def main():
     if tree.get('truncated'):
         raise RuntimeError('GitHub tree is truncated; refusing an incomplete snapshot')
     entries = [item for item in tree['tree'] if item['type']=='blob' and
-               (item['path'].startswith(PREFIX))]
+               (item['path'].startswith(PREFIX) or item['path'] in EXTRA_FILES)]
     if not entries:
         raise RuntimeError('This revision has no Noise core')
     args.output.mkdir(parents=True, exist_ok=True)

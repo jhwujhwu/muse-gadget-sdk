@@ -122,6 +122,7 @@ class CoreTests(unittest.TestCase):
         self.assertTrue(guide['ok'])
         self.assertEqual(guide['payload']['format'], 'markdown')
         self.assertLessEqual(len(guide['payload']['guide'].encode()), 2048)
+        self.assertNotIn('Home Link', guide['payload']['guide'])
         denied = self.invoke({'command': 'device.guide', 'params': {'extra': 1}})
         self.assertEqual(denied['error']['code'], 'invalid_params')
         for message in ({'command':'device.health'}, {'command':'device.health', 'params':{}}):

@@ -28,7 +28,7 @@ bool muse_clock_ready(void);
 void muse_clock_sync_start(void);
 extern volatile bool muse_noise_connected;
 extern volatile bool muse_noise_active;
-#if defined(CONFIG_MUSE_MEDIA)
+#if defined(CONFIG_MUSE_MEDIA) || defined(CONFIG_MUSE_HOME_LINK)
 /* Commands that reply later post their link.result through the session task. */
 bool muse_noise_session_current(uint32_t generation);
 void muse_noise_queue_result(uint32_t generation, const char *request_id, cJSON *result);

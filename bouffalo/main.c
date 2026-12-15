@@ -12,12 +12,20 @@
 #include "link_pairing.h"
 #include "muse_cloud.h"
 #include "muse_pairing_button.h"
+#include "muse_home_link.h"
 #include "mm.h"
 #include <string.h>
 #include <stdlib.h>
 
+#if defined(MUSE_HOME_LINK_PRODUCT) && !defined(CONFIG_MUSE_HOME_LINK)
+#error "Home Link product identity requires CONFIG_MUSE_HOME_LINK"
+#endif
 
+#ifdef MUSE_HOME_LINK_PRODUCT
+#define MUSE_NODE_ID_PREFIX "homelink"
+#else
 #define MUSE_NODE_ID_PREFIX "gadget"
+#endif
 
 volatile bool muse_wifi_ready;
 volatile bool muse_wifi_manager_ready;
@@ -124,6 +132,27 @@ static int status_cli(int argc, char **argv)
     return 0;
 }
 SHELL_CMD_EXPORT_ALIAS(status_cli, muse_status, Muse device status);
+#ifdef CONFIG_MUSE_HOME_LINK
+static int home_link_cli(int argc, char **argv)
+{
+    if (argc != 1)
+        return -1;
+    cJSON *r = muse_home_link_status();
+    char *text = r ? cJSON_PrintUnformatted(r) : NULL;
+    if (text) {
+        printf("MUSE HOME_LINK %s ocram=%u psram=%u\r\n", text,
+               (unsigned)kfree_size(MM_HEAP_OCRAM_0), (unsigned)kfree_size(MM_HEAP_PSRAM_0));
+        free(text);
+    }
+    cJSON_Delete(r);
+    return 0;
+}
+SHELL_CMD_EXPORT_ALIAS(home_link_cli, muse_homelink, Report Home Link status);
+static void *json_alloc_psram(size_t n)
+{
+    return kmalloc(n, MM_FLAG_HEAP_PSRAM_0);
+}
+#endif
 static int pair_button_cli(int argc, char **argv)
 {
     cJSON *r = muse_pairing_button_status();
@@ -144,6 +173,11 @@ SHELL_CMD_EXPORT_ALIAS(unpair_cli, muse_unpair, Remove saved Muse pairing and Wi
 
 int main(void)
 {
+#ifdef CONFIG_MUSE_HOME_LINK
+    /* JSON trees are task-only data; keep internal RAM for Wi-Fi and DMA. */
+    cJSON_Hooks hooks = {json_alloc_psram, free};
+    cJSON_InitHooks(&hooks);
+#endif
     muse_clock_init();
     async_register_event_filter(EV_WIFI, wifi_events, NULL);
     configASSERT(xTaskCreate(init_task, "muse_init", 4096, NULL, 10, NULL) == pdPASS);

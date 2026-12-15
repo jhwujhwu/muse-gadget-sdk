@@ -38,6 +38,10 @@ static const char device_guide[] =
     "\nSpoken replies require a configured, reachable text-to-speech service. "
     "Text replies can still appear if the speech service is unavailable.\n"
 #endif
+#ifdef CONFIG_MUSE_HOME_LINK
+    "\nHome Link provides IPv4 access to the board's local network. "
+    "Devices on that network retain their own access requirements.\n"
+#endif
     ;
 
 _Static_assert(sizeof(device_guide) - 1 <= 2048, "SDK device guide exceeds 2048 bytes");

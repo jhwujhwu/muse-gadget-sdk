@@ -147,6 +147,11 @@
       "path": "esp32/components/noise_core/src/X25519Selftest.cpp",
       "git_blob": "faffc14f4a205c275bd40bdf71335af21dab9103",
       "sha256": "077d91f6b5d2fff9834d43fa110c1a7ac79c9d497bf1bada0a79a285dd2d7282"
+    },
+    {
+      "path": "esp32/main/net_discovery.c",
+      "git_blob": "bdc057296243b0fa0c8fee45cf37ba895383fca7",
+      "sha256": "53564500ff1688400361b165085fda0dd6ff223545aed9e0b1a062008b44b198"
     }
   ],
   "license_sha256": "0353a8ae950232a70f0379a4b8a10b661b2f3e3a598e9411332fc0d4f98947fa"

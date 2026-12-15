@@ -36,6 +36,9 @@ if(CONFIG_MUSE_MEDIA)
   endif()
   add_subdirectory(components/muse)
 endif()
+if(CONFIG_MUSE_HOME_LINK)
+  include(cmake/home_link.cmake)
+endif()
 # Device identity for link.register (protocols/DEVICE.md): one model id per
 # board for every profile, under this port's own "bouffalo-" prefix.
 if(BOARD STREQUAL "bl616cl_ave_v10")

@@ -14,7 +14,11 @@
 
 /* One versioned record makes token rotation and setup completion atomic. */
 /* Keep credentials scoped to the identity that was offered during pairing. */
+#ifdef MUSE_HOME_LINK_PRODUCT
+#define CREDS_KEY "muse_creds_v1"
+#else
 #define CREDS_KEY "muse_gadget_v1"
+#endif
 #define CREDS_MAGIC 0x4d555331U
 #define CREDS_PENDING_MAGIC 0x4d555330U
 #define CREDS_PACKED_MAGIC 0x4d555332U

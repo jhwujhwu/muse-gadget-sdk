@@ -57,6 +57,8 @@ def main(args):
         functions.append("static void muse_media_register(cJSON *) {}")
     else:
         functions.append(extract(ROOT / "components/muse/muse_media.c", "muse_media_register"))
+    if args.home_link:
+        functions.append(extract(ROOT / "port/muse_discovery.c", "muse_discovery_register"))
     functions += [extract(noise, "encode_control"), extract(noise, "registration")]
     source = r'''
 #include "cJSON.h"
@@ -93,7 +95,11 @@ int main(){
     const char *model_name=cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(params,"metadata"),"model_name"));
     assert(model_name && *model_name && strlen(model_name)<=128 && !strpbrk(model_name,"\"\\\\"));
     for(const char *p=model_name;*p;p++)assert(*p>=0x20 && *p<=0x7e);
+#ifdef CONFIG_MUSE_HOME_LINK
+    assert(cJSON_GetObjectItemCaseSensitive(commands,"device.discover"));
+#else
     assert(!cJSON_GetObjectItemCaseSensitive(commands,"device.discover"));
+#endif
     const bool discover_advertised=cJSON_GetObjectItemCaseSensitive(commands,"device.discover")!=nullptr;
     size_t before=allocation_calls;char *reference=cJSON_PrintUnformatted(message);assert(reference);
     size_t allocating_print_calls=allocation_calls-before;
@@ -128,6 +134,8 @@ int main(){
             "-o", str(work / "cjson.o"),
         ], check=True)
         flags = ["-DBL616CL=1", "-DMUSE_SCREEN_WIDTH=480", "-DMUSE_SCREEN_HEIGHT=320"] if args.chip == "bl616cl" else []
+        if args.home_link:
+            flags.append("-DCONFIG_MUSE_HOME_LINK=1")
         if args.profile == "tts":
             flags.append("-DCONFIG_MUSE_LOCAL_TTS=1")
         subprocess.run([
@@ -139,6 +147,7 @@ int main(){
         result = json.loads(completed.stdout.splitlines()[-1])
         result["profile"] = args.profile
         result["chip"] = args.chip
+        result["home_link"] = args.home_link
         if args.output:
             path = Path(args.output)
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -152,4 +161,5 @@ if __name__ == "__main__":
     parser.add_argument("--output")
     parser.add_argument("--profile", choices=("core", "media", "tts"), default="core")
     parser.add_argument("--chip", choices=("bl618dg", "bl616cl"), default="bl618dg")
+    parser.add_argument("--home-link", action="store_true", help="Include device.discover")
     main(parser.parse_args())

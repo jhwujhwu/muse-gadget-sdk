@@ -101,6 +101,7 @@ the saved Muse pairing and Wi-Fi credentials locally.
 ## Optional features and maintenance
 
 - [MEDIA.md](MEDIA.md): hardware, profiles, media commands and voice reply paging.
+- [HOME_LINK.md](HOME_LINK.md): LAN access tunnel and device.discover.
 - [ARCHITECTURE.md](ARCHITECTURE.md): source structure and ownership.
 - [tools/TTS_SERVICE.md](tools/TTS_SERVICE.md): optional computer TTS setup.
 - [SDK_REPRODUCTION.md](SDK_REPRODUCTION.md): acquire the pinned SDK revision.

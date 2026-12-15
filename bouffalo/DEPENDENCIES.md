@@ -4,7 +4,7 @@
 
 MUSE_NOISE_CORE_LOCK.json pins meta/muse-gadget-sdk revision
 4337328cb67130ab596993f13f1f3c133a823075 and the exact Noise core source/license
-bytes.
+bytes, including `esp32/main/net_discovery.c` for the optional Home Link profile.
 Builds use the parent Muse SDK checkout by default. The snapshot tool
 can fetch this subset for a separate core build.
 

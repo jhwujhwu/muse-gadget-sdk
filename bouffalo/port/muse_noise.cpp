@@ -3,6 +3,7 @@
 #include "muse_commands.h"
 #include "muse_control.h"
 #include "muse_media.h"
+#include "muse_home_link.h"
 #ifdef CONFIG_MUSE_MEDIA
 #include "muse_chat_transport.h"
 #endif
@@ -134,7 +135,7 @@ volatile bool muse_noise_connected;
 volatile bool muse_noise_active;
 volatile bool muse_session_stop_requested;
 static volatile uint32_t current_session;
-#if defined(CONFIG_MUSE_MEDIA)
+#if defined(CONFIG_MUSE_MEDIA) || defined(CONFIG_MUSE_HOME_LINK)
 #define MUSE_ASYNC_RESULTS 1
 struct QueuedResult {
     cJSON *result;
@@ -251,6 +252,9 @@ static cJSON *registration(void)
         return nullptr;
     }
     muse_media_register(commands);
+#ifdef CONFIG_MUSE_HOME_LINK
+    muse_discovery_register(commands);
+#endif
     cJSON_AddItemToObject(params, "commands_v2", commands);
     return r;
 }
@@ -291,6 +295,17 @@ static bool handle_control(ClientSession &session, Connection &socket, Workspace
                              muse_wifi_ready};
         cJSON *params = cJSON_GetObjectItemCaseSensitive(message, "params"), *result = nullptr;
         bool handled = false;
+#ifdef CONFIG_MUSE_HOME_LINK
+        if (cJSON_IsString(cmd) && !strcmp(cmd->valuestring, "device.discover")) {
+            /* Queued: the discovery worker posts link.result later. */
+            result = muse_discovery_command(params, id->valuestring, current_session);
+            if (!result) {
+                cJSON_Delete(message);
+                return true;
+            }
+            handled = true;
+        }
+#endif
 #ifdef CONFIG_MUSE_MEDIA
         if (!handled)
             handled =
@@ -344,6 +359,38 @@ static void session_task(void *opaque)
         Workspace *w;
     } context{&session, &socket, w};
     (void)context;
+#ifdef CONFIG_MUSE_HOME_LINK
+    /* Tunnel writes run on this task only, all on stream 2. */
+    auto tunnel_emit = [](void *opaque, muse_tunnel_op_t op, const uint8_t *data,
+                          size_t length) -> bool {
+        auto c = (SessionContext *)opaque;
+        ByteSpan service(c->w->service, sizeof(c->w->service)),
+            envelope(c->w->envelope, sizeof(c->w->envelope));
+        if (op == MUSE_TUNNEL_OPEN) {
+            ApplicationRequestView request;
+            request.verb = "POST";
+            request.path = "/api/gadget/tunnel";
+            request.end_body = false;
+            if (!c->session
+                     ->StartOutboundApplicationRequest(kGadgetService, 2, request, service,
+                                                       envelope)
+                     .ok())
+                return false;
+        } else if (op == MUSE_TUNNEL_RESET) {
+            ResetView reset;
+            reset.code = ResetCode::Cancelled;
+            reset.reason = "tunnel reopen";
+            if (!c->session->StartOutboundReset(kGadgetService, 2, reset, service, envelope).ok())
+                return false;
+        } else {
+            BodyChunkView body{ConstByteSpan(data, length), false};
+            if (!c->session->StartOutboundBodyChunk(kGadgetService, 2, body, service, envelope)
+                     .ok())
+                return false;
+        }
+        return flush(*c->session, *c->socket, *c->w);
+    };
+#endif
 #ifdef CONFIG_MUSE_MEDIA
     MuseVoiceIo voice{session, ByteSpan(w ? w->service : nullptr, w ? sizeof(w->service) : 0),
                       ByteSpan(w ? w->envelope : nullptr, w ? sizeof(w->envelope) : 0),
@@ -435,6 +482,10 @@ static void session_task(void *opaque)
             if (!drain_results(session, socket, *w))
                 break;
 #endif
+#ifdef CONFIG_MUSE_HOME_LINK
+            if (muse_noise_connected && !muse_home_link_tick(tunnel_emit, &context))
+                break;
+#endif
 #ifdef CONFIG_MUSE_MEDIA
             if (muse_noise_connected && !muse_voice_tick(voice, current_session))
                 break;
@@ -469,6 +520,23 @@ static void session_task(void *opaque)
             }
             if (r.frame_status != InboundFrameStatus::Complete)
                 continue;
+#ifdef CONFIG_MUSE_HOME_LINK
+            if (r.frame.stream_id == 2) {
+                /* Tunnel frames never end the session; muse_home_link reopens the stream. */
+                if (r.frame.kind == ServiceFrameKind::Response) {
+                    muse_home_link_response(r.frame.response.status, r.frame.response.end_body);
+                    if (r.frame.response.body.size())
+                        muse_home_link_receive(r.frame.response.body.data(),
+                                               r.frame.response.body.size(), false);
+                } else if (r.frame.kind == ServiceFrameKind::BodyChunk) {
+                    muse_home_link_receive(r.frame.body_chunk.data.data(),
+                                           r.frame.body_chunk.data.size(),
+                                           r.frame.body_chunk.end_body);
+                } else if (r.frame.kind == ServiceFrameKind::Reset)
+                    muse_home_link_server_reset();
+                continue;
+            }
+#endif
             if (r.frame.stream_id != 1) {
 #ifdef CONFIG_MUSE_MEDIA
                 muse_voice_frame(r.frame);
@@ -530,6 +598,9 @@ static void session_task(void *opaque)
         free(pending);
     }
 finished:
+#ifdef CONFIG_MUSE_HOME_LINK
+    muse_home_link_down();
+#endif
 #ifdef CONFIG_MUSE_MEDIA
     muse_voice_disconnected(current_session);
 #endif

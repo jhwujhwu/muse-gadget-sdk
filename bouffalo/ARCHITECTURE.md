@@ -13,6 +13,7 @@ drivers/audio/player/       Project-owned SDK-derived player
 drivers/display/            DSI and EK79007 drivers
 assets/fonts/                Compressed font data, decoder and provenance
 configs/                     Optional profile definitions
+cmake/                       Optional build fragments (Home Link)
 tools/                       Dependency, build, serial and computer TTS tools
 tools/tests/                 Reusable native/Python regression tests
 ```
@@ -40,6 +41,14 @@ official core. Certificate and hostname validation require a synchronized clock.
 The project TLS configuration selects muse_tls_memory.c on BL616CL to keep
 large TLS allocations in PSRAM. The SDK allocator and hardware DMA policy
 remain responsible for other platform resources.
+
+## Home Link (optional)
+
+muse_home_link.c owns the tunnel netif, NAPT, keepalive and stream 2 state on
+the Noise session task; muse_tunnel_wire.c validates incoming packet batches.
+muse_discovery.c runs the upstream net_discovery.c (adapted at build time by
+cmake/home_link.cmake through muse_discovery_adapter.h) on a worker and posts
+its result asynchronously. See HOME_LINK.md.
 
 ## Media
 
