@@ -2,6 +2,10 @@
 #include "muse_platform.h"
 #include "muse_commands.h"
 #include "muse_control.h"
+#include "muse_media.h"
+#ifdef CONFIG_MUSE_MEDIA
+#include "muse_chat_transport.h"
+#endif
 extern "C" {
 #include "muse_cloud.h"
 }
@@ -130,6 +134,14 @@ volatile bool muse_noise_connected;
 volatile bool muse_noise_active;
 volatile bool muse_session_stop_requested;
 static volatile uint32_t current_session;
+#if defined(CONFIG_MUSE_MEDIA)
+#define MUSE_ASYNC_RESULTS 1
+struct QueuedResult {
+    cJSON *result;
+    uint32_t session;
+};
+static QueueHandle_t result_queue;
+#endif
 
 #include "muse_connection.hpp"
 static constexpr size_t kControlJsonMax = 8188;
@@ -191,6 +203,24 @@ static bool send_control(ClientSession &session, Connection &socket, Workspace &
     return encode_control(w, json, encoded_size) &&
            send_encoded_control(session, socket, w, encoded_size);
 }
+#ifdef MUSE_ASYNC_RESULTS
+static bool drain_results(ClientSession &session, Connection &socket, Workspace &w)
+{
+    QueuedResult queued;
+    while (result_queue && xQueueReceive(result_queue, &queued, 0) == pdTRUE) {
+        bool current = queued.session == current_session;
+        bool ok = !current || send_control(session, socket, w, queued.result);
+        cJSON_Delete(queued.result);
+        if (!ok) {
+            printf("MUSE ASYNC_RESULT_FAILED stage=send\r\n");
+            return false;
+        }
+        if (current)
+            printf("MUSE ASYNC_RESULT_SENT\r\n");
+    }
+    return true;
+}
+#endif
 static cJSON *registration(void)
 {
     cJSON *r = cJSON_CreateObject(), *params = cJSON_CreateObject(),
@@ -220,6 +250,7 @@ static cJSON *registration(void)
         cJSON_Delete(commands);
         return nullptr;
     }
+    muse_media_register(commands);
     cJSON_AddItemToObject(params, "commands_v2", commands);
     return r;
 }
@@ -259,7 +290,15 @@ static bool handle_control(ClientSession &session, Connection &socket, Workspace
         muse_health_t health{(uint64_t)(esp_timer_get_time() / 1000), (uint32_t)kfree_size(0),
                              muse_wifi_ready};
         cJSON *params = cJSON_GetObjectItemCaseSensitive(message, "params"), *result = nullptr;
-        result = muse_commands_invoke(cmd, params, &health);
+        bool handled = false;
+#ifdef CONFIG_MUSE_MEDIA
+        if (!handled)
+            handled =
+                cJSON_IsString(cmd) && muse_media_invoke(cmd->valuestring, params, id->valuestring,
+                                                         current_session, &result);
+#endif
+        if (!handled)
+            result = muse_commands_invoke(cmd, params, &health);
         if (!result) {
             cJSON_Delete(message);
             return false;
@@ -305,6 +344,15 @@ static void session_task(void *opaque)
         Workspace *w;
     } context{&session, &socket, w};
     (void)context;
+#ifdef CONFIG_MUSE_MEDIA
+    MuseVoiceIo voice{session, ByteSpan(w ? w->service : nullptr, w ? sizeof(w->service) : 0),
+                      ByteSpan(w ? w->envelope : nullptr, w ? sizeof(w->envelope) : 0),
+                      [](void *opaque) {
+                          auto c = (SessionContext *)opaque;
+                          return flush(*c->session, *c->socket, *c->w);
+                      },
+                      &context};
+#endif
     muse_noise_active = true;
     muse_noise_connected = false;
     const char *stage = "allocate";
@@ -383,6 +431,14 @@ static void session_task(void *opaque)
             goto finished;
         socket.poll_mode();
         for (;;) {
+#ifdef MUSE_ASYNC_RESULTS
+            if (!drain_results(session, socket, *w))
+                break;
+#endif
+#ifdef CONFIG_MUSE_MEDIA
+            if (muse_noise_connected && !muse_voice_tick(voice, current_session))
+                break;
+#endif
             if (muse_control_heartbeat_due(heartbeat_registered, heartbeat_sent,
                                            esp_timer_get_time(), last_heartbeat_us)) {
                 cJSON *heartbeat = cJSON_CreateObject();
@@ -414,6 +470,9 @@ static void session_task(void *opaque)
             if (r.frame_status != InboundFrameStatus::Complete)
                 continue;
             if (r.frame.stream_id != 1) {
+#ifdef CONFIG_MUSE_MEDIA
+                muse_voice_frame(r.frame);
+#endif
                 continue;
             }
             ConstByteSpan body;
@@ -471,6 +530,9 @@ static void session_task(void *opaque)
         free(pending);
     }
 finished:
+#ifdef CONFIG_MUSE_MEDIA
+    muse_voice_disconnected(current_session);
+#endif
     muse_noise_connected = false;
     printf("MUSE SESSION_CLOSED stage=%s\r\n", stage);
     mbedtls_platform_zeroize(args, sizeof(*args));
@@ -506,6 +568,14 @@ extern "C" int muse_noise_start(const char *host, unsigned port, const char *vm_
     SessionArgs *args = (SessionArgs *)calloc(1, sizeof(*args));
     if (!args)
         return -1;
+#ifdef MUSE_ASYNC_RESULTS
+    if (!result_queue)
+        result_queue = xQueueCreate(8, sizeof(QueuedResult));
+    if (!result_queue) {
+        free(args);
+        return -1;
+    }
+#endif
     strcpy(args->host, host);
     strcpy(args->vm_id, vm_id);
     strcpy(args->token, token);
@@ -531,3 +601,38 @@ extern "C" int muse_noise_start(const char *host, unsigned port, const char *vm_
     xTaskNotifyGive(session_worker_handle);
     return 0;
 }
+#ifdef MUSE_ASYNC_RESULTS
+extern "C" bool muse_noise_session_current(uint32_t generation)
+{
+    return generation && generation == current_session && muse_noise_active &&
+           !muse_session_stop_requested;
+}
+extern "C" uint32_t muse_noise_session_id(void)
+{
+    return muse_noise_connected ? current_session : 0;
+}
+extern "C" void muse_noise_queue_result(uint32_t generation, const char *id, cJSON *result)
+{
+    if (!result)
+        return;
+    if (!muse_noise_session_current(generation)) {
+        cJSON_Delete(result);
+        return;
+    }
+    if (!id || !cJSON_AddStringToObject(result, "method", "link.result") ||
+        !cJSON_AddStringToObject(result, "id", id)) {
+        printf("MUSE ASYNC_RESULT_FAILED stage=metadata\r\n");
+        cJSON_Delete(result);
+        return;
+    }
+    QueuedResult item{result, generation};
+    if (!result_queue || xQueueSend(result_queue, &item, 0) != pdTRUE) {
+        printf("MUSE ASYNC_RESULT_FAILED stage=queue\r\n");
+        cJSON_Delete(result);
+        return;
+    }
+    printf("MUSE ASYNC_RESULT_QUEUED ocram=%u psram=%u\r\n", (unsigned)kfree_size(MM_HEAP_OCRAM_0),
+           (unsigned)kfree_size(MM_HEAP_PSRAM_0));
+}
+
+#endif

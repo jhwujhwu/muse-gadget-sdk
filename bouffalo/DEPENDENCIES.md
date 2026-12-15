@@ -29,11 +29,26 @@ The checker compares the checkout's HEAD with the pinned commit and reports
 staged and unstaged changes to tracked files. Use a fresh checkout to exclude
 untracked files.
 
+## Optional media
+
+MUSE_MINIMP3_ROOT selects the decoder directory. MINIMP3_LOCAL_LOCK.json pins
+its files to Muse SDK revision 4337328cb67130ab596993f13f1f3c133a823075. This
+separate decoder pin does not select or downgrade the Noise core revision.
+Media requires the SDK multimedia codec APIs and the project-owned audio player
+and display drivers. The font sources have attribution files under assets/fonts/.
+
+The default core has no decoder, sample audio, display or computer dependency.
+
 ## Host tools
 
 Core fetch/artifact helpers use Python's standard library and the toolchain.
-Host protocol tests need a native compiler, portable mbedTLS and cJSON from the SDK.
-Serial tools need pyserial. Install host packages with tools/requirements.txt.
+Host protocol tests also need a native C compiler, portable mbedTLS and cJSON
+from the SDK. Paging/encoding tests require a native C++ compiler.
+Serial tools need pyserial. Font generation requires Pillow and the original
+font matching assets/fonts/font_provenance.json. Install general host packages
+with tools/requirements.txt. Neural TTS dependencies are separately pinned in
+tools/requirements-tts-neural.txt; model weights are acquired separately under
+their own licenses and are never bundled in this repository.
 
 ## Updating dependencies
 
@@ -51,7 +66,7 @@ RF topologies and use the selected board topology at runtime. The local
 audio player uses the SDK channel controls with board-specific microphone masks
 and native microphone gain in dB. Preserve these contracts when updating.
 
-Run the dependency checker, host tests and core builds for both targets.
-Verify startup, saved-network recovery, App interaction on
+Run the dependency checker, host tests and core/media builds for both targets.
+Verify startup, saved-network recovery, App interaction and optional voice/TTS on
 the intended hardware before replacing a working installation. Keep run logs and
 machine configuration outside version control.

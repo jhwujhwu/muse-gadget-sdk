@@ -1,6 +1,7 @@
 #pragma once
 /* Shared bounded socket/TLS transport for cloud sessions and HTTP resources. */
 #include "muse_platform.h"
+#include "muse_media.h"
 #include "muse_ca.h"
 #include "noise_upgrade.h"
 #include "task.h"
@@ -57,7 +58,8 @@ class Connection
     }
     bool operation_valid(void)
     {
-        return !operation_deadline || esp_timer_get_time() < operation_deadline;
+        return (!operation_deadline || esp_timer_get_time() < operation_deadline) &&
+               (!operation_epoch || muse_media_operation_current(operation_epoch));
     }
     static int recv_cb(void *ctx, unsigned char *out, size_t n)
     {

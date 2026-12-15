@@ -30,6 +30,12 @@ endif()
 if(CHIP STREQUAL "bl616cl" AND "$ENV{COEX_DUAL_ANT_VALIDATION}" STREQUAL "ON")
   message(FATAL_ERROR "BL616CL uses the SDK combo RF path; disable COEX_DUAL_ANT_VALIDATION")
 endif()
+if(CONFIG_MUSE_MEDIA)
+  if(CHIP STREQUAL "bl616cl")
+    sdk_add_compile_definitions(-DMUSE_SCREEN_WIDTH=320 -DMUSE_SCREEN_HEIGHT=480)
+  endif()
+  add_subdirectory(components/muse)
+endif()
 # Device identity for link.register (protocols/DEVICE.md): one model id per
 # board for every profile, under this port's own "bouffalo-" prefix.
 if(BOARD STREQUAL "bl616cl_ave_v10")

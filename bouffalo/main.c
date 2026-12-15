@@ -1,4 +1,5 @@
 #include "muse_target.h"
+#include "muse_media.h"
 #include "board.h"
 #include "shell.h"
 #include "muse_platform.h"
@@ -98,6 +99,7 @@ static void init_task(void *arg)
     printf("MUSE " MUSE_CHIP_NAME " starting; SDK token=%s\r\n",
            *MUSE_SDK_TOKEN ? "configured" : "missing");
     printf("MUSE SELFTEST %s\r\n", muse_noise_selftest() == 0 ? "PASS" : "FAIL");
+    muse_media_init();
     muse_pairing_button_init();
     muse_cloud_init();
     muse_wifi_manager_ready = true;

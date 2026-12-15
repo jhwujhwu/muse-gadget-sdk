@@ -29,6 +29,15 @@ static const char device_guide[] =
     "# " MUSE_MODEL_NAME "\n\n"
     "A Wi-Fi Muse gadget. The device reports its network and runtime status. "
     "If it becomes unresponsive, restart the board and allow it to reconnect.\n"
+#ifdef CONFIG_MUSE_MEDIA
+    "\nWhen the display and audio hardware are ready, the screen can show Muse replies. "
+    "Hold the BOOT button while speaking and release it to send the recording. "
+    "Recording and playback cannot run at the same time.\n"
+#endif
+#ifdef CONFIG_MUSE_LOCAL_TTS
+    "\nSpoken replies require a configured, reachable text-to-speech service. "
+    "Text replies can still appear if the speech service is unavailable.\n"
+#endif
     ;
 
 _Static_assert(sizeof(device_guide) - 1 <= 2048, "SDK device guide exceeds 2048 bytes");

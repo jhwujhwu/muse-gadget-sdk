@@ -1,6 +1,41 @@
 mainmenu "Bouffalo Muse Gadget"
 source "$BL_SDK_BASE/Kconfig"
 
+config I2S_DSP_MODE
+    bool "JY6316 DSP/TDM audio"
+    default y
+config WAVE_PLAYER_I2S_DSP_LR_MERGE
+    bool "Merge DSP left/right slots"
+    depends on I2S_DSP_MODE
+    default y
+config WAVE_PLAYER_I2S_TX_SLOTS
+    int "I2S transmit slots"
+    range 2 8
+    default 4
+config WAVE_PLAYER_ENABLE_REC_LOOPBACK
+    bool "JY6311 DAC reference diagnostics"
+    default y
+config WAVE_PLAYER_REC_LOOPBACK_SOURCE
+    int "JY6311 DAC reference slot"
+    range 0 3
+    default 0
+
+config WAVE_PLAYER_DIAG
+    bool "Wave player DMA and FIFO diagnostics"
+    default n
+config WAVE_PLAYER_BUFFERS_IN_PSRAM
+    bool "Place wave player source and DMA buffers in PSRAM"
+    depends on PSRAM
+    default n
+config WAVE_PLAYER_TASK_PRIORITY
+    int "Wave player playback task priority"
+    range 1 31
+    default 3
+config WAVE_PLAYER_CAPTURE_TASK_PRIORITY
+    int "Wave player capture task priority"
+    range 1 31
+    default 2
+
 config MUSE_PAIRING_BUTTON_ENABLED
     bool "Enable physical pairing confirmation input"
     default n if CHIP = "bl616cl"
@@ -19,3 +54,5 @@ config MUSE_PAIRING_BUTTON_GPIO
 config MUSE_PAIRING_BUTTON_ACTIVE_HIGH
     bool "Pairing button active high"
     default y
+
+source "components/muse/Kconfig"

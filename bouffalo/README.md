@@ -3,6 +3,8 @@
 The Bouffalo platform port for BL616CL and BL618DG builds with the Bouffalo SDK.
 The default core supports Muse BLE community pairing, Wi-Fi provisioning, authenticated
 cloud registration, Noise sessions, reconnection and the device.health and device.guide commands.
+Optional profiles add display, audio, push-to-talk voice and computer-hosted TTS
+on BL618DGDK and BL616CL AVE V10 through separate board backends.
 It registers as a Muse gadget following [the device protocol](../protocols/DEVICE.md):
 `device_family` "gadget", a per-board `model_id` (`bouffalo-<board>`), the
 board name as `metadata.model_name`.
@@ -24,12 +26,14 @@ GPIO36; SW2 is reset. The generic `bl616cldk` profile leaves confirmation
 disabled until its board wiring is verified.
 Provide stable power and a USB UART connection. The board network must reach
 Muse HTTPS/WSS endpoints and a usable time source for certificate validation.
+Media-specific wiring is documented in [MEDIA.md](MEDIA.md).
 
 ## Dependencies and configuration
 
 See [DEPENDENCIES.md](DEPENDENCIES.md) for dependency locks and
 [SDK_REPRODUCTION.md](SDK_REPRODUCTION.md) for independent SDK acquisition.
-Run the commands below from `bouffalo/`. The build uses Noise core from this Muse SDK checkout. Set `BL_SDK_BASE` to
+Run the commands below from `bouffalo/`. The build uses Noise core and, for
+media builds, minimp3 from this Muse SDK checkout. Set `BL_SDK_BASE` to
 the public Bouffalo SDK checkout at the revision pinned in
 [SDK_CORE_BASELINE.json](SDK_CORE_BASELINE.json).
 
@@ -96,7 +100,9 @@ the saved Muse pairing and Wi-Fi credentials locally.
 
 ## Optional features and maintenance
 
+- [MEDIA.md](MEDIA.md): hardware, profiles, media commands and voice reply paging.
 - [ARCHITECTURE.md](ARCHITECTURE.md): source structure and ownership.
+- [tools/TTS_SERVICE.md](tools/TTS_SERVICE.md): optional computer TTS setup.
 - [SDK_REPRODUCTION.md](SDK_REPRODUCTION.md): acquire the pinned SDK revision.
 
 ```sh
@@ -104,6 +110,7 @@ BL_SDK_BASE=/path/to/bouffalo_sdk \
   python3 -m unittest discover -s tools/tests -v
 ```
 
-Host tests cover protocol, crypto, input and Wi-Fi behavior. A passing
-host suite does not replace device/App verification. Keep generated reports and logs in local/.
+Host tests cover protocol, crypto, input, rendering and TTS behavior. A passing
+host suite does not replace device/App verification. Optional slow relay checks
+are enabled with MUSE_TTS_SLOW_TEST=1. Keep generated reports and logs in local/.
 See LICENSE and per-directory provenance/license files for source attribution.

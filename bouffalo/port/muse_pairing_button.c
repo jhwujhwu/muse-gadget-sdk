@@ -1,4 +1,5 @@
 #include "muse_pairing_button.h"
+#include "muse_media.h"
 #include "muse_platform.h"
 #include "link_pairing.h"
 #include "bflb_gpio.h"
@@ -29,13 +30,14 @@ static bool pressed(void)
 {
     bool high;
     if (!gpio) return false;
-    high = bflb_gpio_read(gpio, BUTTON_GPIO) != 0;
+    if (!muse_media_button_read(BUTTON_GPIO, &high))
+        high = bflb_gpio_read(gpio, BUTTON_GPIO) != 0;
     return high == (BUTTON_ACTIVE_HIGH != 0);
 }
 void muse_pairing_button_request(uint32_t token)
 {
     if(!token)return;
-    taskENTER_CRITICAL();generation=token;phase=BUTTON_WAITING;released=false;event++;taskEXIT_CRITICAL();
+    taskENTER_CRITICAL();generation=token;phase=BUTTON_WAITING;released=false;event++;muse_media_pairing(true);taskEXIT_CRITICAL();
 }
 void muse_pairing_button_confirmed(uint32_t token)
 {
@@ -62,8 +64,9 @@ static void worker(void *unused)
     int64_t changed=esp_timer_get_time();
     for(;;){
         taskENTER_CRITICAL();uint32_t token=generation,version=event;button_phase_t state=phase;
-        taskEXIT_CRITICAL();
+        muse_media_pairing(state==BUTTON_WAITING);taskEXIT_CRITICAL();
         bool raw=pressed();int64_t now=esp_timer_get_time();
+        muse_media_boot_state(raw);
         if(version!=seen){
             seen=version;eligible=false;consumed=false;last_seconds=0;
             candidate=raw;changed=now;
@@ -107,7 +110,9 @@ void muse_pairing_button_init(void)
 #endif
     gpio=bflb_device_get_by_name("gpio");configASSERT(gpio);
     /* Input only; the target configuration owns the GPIO and polarity. */
-    bflb_gpio_init(gpio,BUTTON_GPIO,GPIO_INPUT|(BUTTON_ACTIVE_HIGH?GPIO_PULLDOWN:GPIO_PULLUP)|GPIO_SMT_EN);
+    bool high;
+    if (!muse_media_button_read(BUTTON_GPIO, &high))
+        bflb_gpio_init(gpio,BUTTON_GPIO,GPIO_INPUT|(BUTTON_ACTIVE_HIGH?GPIO_PULLDOWN:GPIO_PULLUP)|GPIO_SMT_EN);
     configASSERT(xTaskCreateStatic(worker,"muse_pair_key",2048,NULL,4,stack,&tcb));
     printf("MUSE PAIRING_BUTTON_READY gpio=%u active_high=%u debounce_ms=40\r\n",BUTTON_GPIO,BUTTON_ACTIVE_HIGH);
 }

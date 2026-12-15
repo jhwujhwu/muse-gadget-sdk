@@ -38,3 +38,4 @@ python3 -m unittest discover -s tools/tests -v
 See [README.md](README.md) for the BL616CL build and hardware setup.
 Configure the SDK token locally before App onboarding. Image hashes include
 build metadata. Validate each build before flashing.
+See [MEDIA.md](MEDIA.md) for the optional profiles and decoder requirements.

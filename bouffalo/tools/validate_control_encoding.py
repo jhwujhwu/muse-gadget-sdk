@@ -44,10 +44,19 @@ def main(args):
     capacity = re.search(r"\bcontrol\[([^]]+)\]", noise_source)
     if not limit or not capacity:
         raise ValueError("Production control buffer definition not found")
+    schema = ROOT / "components/muse/muse_media_commands.c"
     functions = [
         extract(ROOT / "port/muse_commands.c", "add_empty_command"),
         extract(ROOT / "port/muse_commands.c", "muse_commands_schema"),
+        extract(schema, "add_command"),
+        extract(schema, "muse_display_register_commands"),
+        extract(schema, "advertise"),
+        extract(schema, "muse_audio_register_commands"),
     ]
+    if args.profile == "core":
+        functions.append("static void muse_media_register(cJSON *) {}")
+    else:
+        functions.append(extract(ROOT / "components/muse/muse_media.c", "muse_media_register"))
     functions += [extract(noise, "encode_control"), extract(noise, "registration")]
     source = r'''
 #include "cJSON.h"
@@ -119,6 +128,8 @@ int main(){
             "-o", str(work / "cjson.o"),
         ], check=True)
         flags = ["-DBL616CL=1", "-DMUSE_SCREEN_WIDTH=480", "-DMUSE_SCREEN_HEIGHT=320"] if args.chip == "bl616cl" else []
+        if args.profile == "tts":
+            flags.append("-DCONFIG_MUSE_LOCAL_TTS=1")
         subprocess.run([
             "c++", "-std=c++17", *flags, "-I" + str(cjson), "-I" + str(ROOT / "port"),
             str(work / "control.cpp"),
@@ -139,6 +150,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--sdk-root", default=str(BOUFFALO_SDK_ROOT))
     parser.add_argument("--output")
-    parser.add_argument("--profile", choices=("core",), default="core")
+    parser.add_argument("--profile", choices=("core", "media", "tts"), default="core")
     parser.add_argument("--chip", choices=("bl618dg", "bl616cl"), default="bl618dg")
     main(parser.parse_args())

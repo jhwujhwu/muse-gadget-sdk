@@ -6,6 +6,11 @@ The BL616CL port is a core Muse endpoint based on the `bl616cl_ave_v10` board in
 Bouffalo SDK. It includes BLE community pairing, Wi-Fi provisioning, cloud
 registration, Noise transport, reconnect handling and `device.health`.
 
+The default core profile excludes media. The optional AVE V10 media profile
+uses an ST7796 320x480 DBI Type B display and the board's ES8388 codec. Shared
+text rendering, voice upload, reply paging and optional computer TTS are reused
+through a separate board backend; no BL618DG DSI or JY6316 driver is selected.
+
 ## Target-specific choices
 
 - RF parameters are initialized with the SDK `rfparam_init()` entry point.
@@ -66,6 +71,62 @@ After registration, `device.health` reports the BL616CL identity, uptime,
 Wi-Fi state and free heap. Saved credentials allow automatic startup reconnect.
 See [README.md](README.md)
 for the common flashing and connection workflow.
+
+## Optional AVE V10 media
+
+Use `configs/bl616cl-ave-media.defconfig` with the same chip, board and toolchain
+arguments as the core build. Set `MUSE_MINIMP3_ROOT` to the locked decoder
+source, and use a separate build directory. Validate with
+`tools/validate_media_build.py --build-dir <media-build-dir>`.
+
+The display backend uses the SDK ST7796 DBI Type B driver and DMA channel 3;
+audio uses DMA channels 0 and 1. Framebuffers and audio DMA buffers reside in
+PSRAM. The SDK full-recording ring buffer is disabled because Muse consumes
+capture blocks through callbacks. The 320x480 portrait layout retains the
+shared font and reply pagination logic.
+
+SW1 and the display DC signal share GPIO36. The backend leaves DC as an input
+between blocking display transfers and serializes transfers with physical
+button sampling. The schematic's R14 (1 kOhm) isolates the switch during output.
+Keep U19 removed during normal use. Physical pairing confirmation still requires
+a released button followed by a new press; display activity is not confirmation.
+Hold SW1 to record and release it to upload after the device is paired and online.
+
+The ES8388 backend uses standard stereo I2S and differential ADC inputs.
+LIN2/RIN2 captures the onboard microphone; LIN1/RIN1 samples the attenuated
+NS4150B speaker output as an echo reference. With the merged RX FIFO, the
+microphone occupies memory slot 1 and the reference occupies memory slot 0;
+memory slot numbers are not analog left/right channel names.
+Stream startup explicitly enables the capture callback.
+The six-bit SoC clock divider is combined with a supported ES8388 MCLK/LRCK
+ratio for each stream rate; both ADC and DAC ratios are configured together.
+Narrowband PCM speech (8 kHz) is interpolated to 24 kHz on playback using a
+small streaming FIR filter. This applies to recording replay, WAV/MP3 playback
+and TTS; recording and voice-upload formats are unchanged. Other playback rates and
+the BL618DG playback policy are unchanged.
+
+## Computer TTS profile
+
+Use `configs/bl616cl-ave-media-tts.defconfig` for automatic spoken replies:
+
+```sh
+make CHIP=bl616cl BOARD=bl616cl_ave_v10 \
+  DEFCONFIG=configs/bl616cl-ave-media-tts.defconfig \
+  BUILD_DIR=build_bl616cl_media_tts COEX_DUAL_ANT_VALIDATION=OFF \
+  BL_SDK_BASE=/path/to/bouffalo_sdk \
+  CROSS_COMPILE=/path/to/riscv64-zephyr-elf-
+python3 tools/validate_media_build.py --build-dir build_bl616cl_media_tts
+```
+
+Start the computer service using [tools/TTS_SERVICE.md](tools/TTS_SERVICE.md).
+Configure its board-reachable URL with the `muse_tts_config <url> 1` UART
+command or the advertised `voice.configure_tts` command. Keep the computer
+service running while using automatic speech. Hold SW1 to record, speak after
+the prompt and release to upload; recording ends automatically at 15 seconds.
+Associated text replies appear on screen, and TTS segments advance reply pages
+as playback begins. Screen output can work without the computer service.
+
+See [MEDIA.md](MEDIA.md) for capability scope and bounded-memory upload.
 
 ## RAM policy
 
