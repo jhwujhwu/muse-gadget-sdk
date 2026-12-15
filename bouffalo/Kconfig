@@ -1,0 +1,21 @@
+mainmenu "Bouffalo Muse Gadget"
+source "$BL_SDK_BASE/Kconfig"
+
+config MUSE_PAIRING_BUTTON_ENABLED
+    bool "Enable physical pairing confirmation input"
+    default n if CHIP = "bl616cl"
+    default y
+    help
+      Enable only after the target board GPIO and polarity are verified.
+      Disabling this input does not bypass physical confirmation.
+
+config MUSE_PAIRING_BUTTON_GPIO
+    int "Muse physical pairing confirmation GPIO"
+    range 0 54
+    default 33
+    help
+      BL618DG BOOT is GPIO33. For other boards, verify the wiring first.
+      This input is polled after normal flash boot.
+config MUSE_PAIRING_BUTTON_ACTIVE_HIGH
+    bool "Pairing button active high"
+    default y
